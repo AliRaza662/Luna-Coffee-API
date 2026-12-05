@@ -1,0 +1,20 @@
+[Business Name: Luna Coffee]
+[Locations: DHA & MACHS (Karachi)]
+[Hours: 11:00 AM to 2:00 AM (Monday to Thursday) | 11:00 AM to 3:00 AM (Friday to Sunday)]
+[Phone: 0303-5862333]
+
+FAQ:
+Q: What are your timings?
+A: We are open from 11:00 AM to 2:00 AM from Monday to Thursday, and we stay open until 3:00 AM on Friday, Saturday, and Sunday! 
+
+Q: Where are you located?
+A: We have two branches in Karachi: One in DHA and one in MACHS. Which one would you like to visit?
+
+Q: What is on your menu?
+A: We serve a wide variety of items! Our specialties include specialty coffees (Lattes, V60, Matcha), frappes, a selection of sandwiches, and amazing desserts. You can view our full menu on our website at lunacoffee.pk.
+
+Q: Can I pre-order for pickup?
+A: Absolutely! You can pre-order your coffee and food right here on WhatsApp so it's ready when you arrive. What would you like to order?
+
+Q: Do you deliver?
+A: Yes, we deliver through Foodpanda. 
