@@ -2,12 +2,15 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 import uvicorn
 import os
-from groq import Groq
+from openai import OpenAI
 
 app = FastAPI()
 
-# It will read the key from Railway's secure environment variables
-client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+# Point OpenAI client to Groq's API servers
+client = OpenAI(
+    api_key=os.getenv("GROQ_API_KEY"),
+    base_url="https://api.groq.com/openai/v1"
+)
 
 class ChatRequest(BaseModel):
     message: str
@@ -40,11 +43,11 @@ async def chat(request: ChatRequest):
             {"role": "system", "content": get_system_prompt()},
             {"role": "user", "content": user_message}
         ],
-        model="llama3-8b-8192",
+        model="llama3-8b-8192", 
     )
     
     ai_reply = chat_completion.choices[0].message.content
     return {"reply": ai_reply}
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    uvicorn.run(app, host="0.0.0.0", port=8080)
