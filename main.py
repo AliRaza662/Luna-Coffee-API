@@ -2,14 +2,20 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 import uvicorn
 import os
+import httpx
 from openai import OpenAI
 
 app = FastAPI()
 
-# Point OpenAI client to Groq's API servers
+# 1. Force IPv4 to bypass Railway's DNS bug
+transport = httpx.HTTPTransport(local_address="0.0.0.0")
+http_client = httpx.Client(transport=transport)
+
+# 2. Point the OpenAI client to Groq's servers
 client = OpenAI(
     api_key=os.getenv("GROQ_API_KEY"),
-    base_url="https://api.groq.com/openai/v1"
+    base_url="https://api.groq.com/openai/v1",
+    http_client=http_client
 )
 
 class ChatRequest(BaseModel):
@@ -38,16 +44,20 @@ def get_system_prompt():
 async def chat(request: ChatRequest):
     user_message = request.message
 
-    chat_completion = client.chat.completions.create(
-        messages=[
-            {"role": "system", "content": get_system_prompt()},
-            {"role": "user", "content": user_message}
-        ],
-        model="llama3-8b-8192", 
-    )
-    
-    ai_reply = chat_completion.choices[0].message.content
-    return {"reply": ai_reply}
+    try:
+        chat_completion = client.chat.completions.create(
+            messages=[
+                {"role": "system", "content": get_system_prompt()},
+                {"role": "user", "content": user_message}
+            ],
+            model="llama3-8b-8192",
+        )
+        
+        ai_reply = chat_completion.choices[0].message.content
+        return {"reply": ai_reply}
+    except Exception as e:
+        # If it fails, this will show us the exact error in Swagger UI
+        return {"error": str(e)}
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8080)
