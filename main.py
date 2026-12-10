@@ -49,7 +49,7 @@ async def chat(request: ChatRequest):
                 {"role": "system", "content": get_system_prompt()},
                 {"role": "user", "content": user_message}
             ],
-            model="llama-3.1-8b-instant"
+            model="openai/gpt-oss-20b"
         )
         
         ai_reply = chat_completion.choices[0].message.content
