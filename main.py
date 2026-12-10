@@ -50,7 +50,7 @@ async def chat(request: ChatRequest):
                 {"role": "system", "content": get_system_prompt()},
                 {"role": "user", "content": user_message}
             ],
-            model="llama3-8b-8192",
+            model="llama3-8b-instant",
         )
         
         ai_reply = chat_completion.choices[0].message.content
