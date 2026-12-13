@@ -43,9 +43,9 @@ def get_system_prompt():
 
 # NEW: Email Function
 def send_email_alert(order_details):
-    sender_email = os.getenv("razzzai45@gmail.com")
-    sender_password = os.getenv("mkkwwfxtzcudkcwj")
-    receiver_email = os.getenv("mohammadaliraza529@gmail.com")
+    sender_email = os.getenv("SENDER_EMAIL")
+    sender_password = os.getenv("EMAIL_PASSWORD")
+    receiver_email = os.getenv("RECEIVER_EMAIL")
 
     if not sender_email or not sender_password:
         print("Email credentials missing. Skipping email.")
