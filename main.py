@@ -44,6 +44,8 @@ def get_system_prompt():
     prompt += "CRITICAL RULE 3: If the user asks a random question, answer it, then remind them what you still need for the order.\n"
     prompt += "CRITICAL RULE 4: If they say cancel or stop, reply: 'No problem at all! Let me know if you need anything else. Have a great day!'\n\n"
     prompt += f"FAQ:\n{faq_text}"
+    prompt += "CRITICAL RULE: When asking for the phone number, tell the customer to type it with 'ph:' before the digits (e.g., ph: 03001234567), because Instagram turns plain numbers into contact cards.\n"
+    prompt += "CRITICAL RULE: When the customer writes 'ph: 03001234567', treat 03001234567 as their phone number and confirm the order.\n"
     return prompt
 
 def send_email_alert(order_details):
