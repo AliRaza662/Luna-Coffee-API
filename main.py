@@ -42,11 +42,10 @@ def get_system_prompt():
     prompt = "You are the virtual AI assistant for Luna Coffee, a premium cafe in Karachi.\n"
     prompt += "Answer FAQ questions using the FAQ below.\n"
     prompt += "For pre-orders, collect items, customer name, and phone number.\n"
-    prompt += "CRITICAL RULE 1: ALWAYS check previous chat history. If items, name, or phone are already provided, DO NOT ask again.\n"
-    prompt += "CRITICAL RULE 2: When asking for the phone number, ALWAYS instruct the customer to type it with an underscore like this: ph: 0300_1234567. This stops Instagram from turning it into a contact card.\n"
-    prompt += "CRITICAL RULE 3: If customer sends 'ph: 0300_1234567', treat it as their phone number.\n"
-    prompt += "CRITICAL RULE 4: When all 3 details are collected, end your confirmation with exactly: 'Your pre-order is confirmed.'\n"
-    prompt += "CRITICAL RULE 5: If they say cancel or stop, reply: 'No problem at all! Let me know if you need anything else. Have a great day!'\n\n"
+    prompt += "CRITICAL RULE 1: The order state is provided below. If phone is not None, DO NOT ask for phone again. If name is not None, DO NOT ask for name again. If items is not None, DO NOT ask for items again. ONLY ask for missing fields.\n"
+    prompt += "CRITICAL RULE 2: When asking for the phone number, instruct the customer to type it with an underscore like this: ph: 0300_1234567.\n"
+    prompt += "CRITICAL RULE 3: When all 3 details are collected, end your confirmation with exactly: 'Your pre-order is confirmed.'\n"
+    prompt += "CRITICAL RULE 4: If they say cancel or stop, reply: 'No problem at all! Let me know if you need anything else. Have a great day!'\n\n"
     prompt += f"FAQ:\n{faq_text}"
     return prompt
 
@@ -73,22 +72,13 @@ def send_email_alert(order_details):
         logging.error(f"Email failed: {e}")
 
 def extract_phone(text: str):
-    """
-    Accepts formats like:
-      ph: 0300_1234567
-      0300_1234567
-      0300-123-4567
-      +92 300 1234567
-    Returns clean digits without _, spaces, or dashes (e.g., 03001234567).
-    """
     if any(k in text.lower() for k in ["ph", "phone", "number", "contact"]) or re.search(r'\+?\d[\d\s_\-]{8,}\d', text):
-        digits = re.sub(r'\D', '', text)  # remove everything except digits
+        digits = re.sub(r'\D', '', text)
         if len(digits) >= 10:
             return digits
     return None
 
 def extract_name(text: str):
-    # Remove phone/ph portions first
     cleaned = re.sub(r'(?i)(ph|phone|number|contact)?\s*[:\-]?\s*(\+?\d[\d\s_\-]{8,}\d)', ' ', text)
     cleaned = re.sub(r'(?i)\b(ph|phone|number)\b\s*[:\-]?', ' ', cleaned).strip()
     cleaned = re.sub(r'[^\w\s]', ' ', cleaned).strip()
@@ -96,7 +86,6 @@ def extract_name(text: str):
     if not cleaned:
         return None
 
-    # Pattern 1: "name is Ali", "name: Ali"
     m = re.search(r'(?i)(?:my\s+)?name\s*(?:is|:|=|-)?\s*([A-Za-z][A-Za-z\s]{0,30})', cleaned)
     if m:
         candidate = m.group(1).strip()
@@ -104,7 +93,6 @@ def extract_name(text: str):
         if 1 <= len(candidate) <= 30:
             return candidate.title()
 
-    # Pattern 2: "I am Ali", "This is Ali"
     m = re.search(r'(?i)(?:i\s+am|i\'m|i’m|this\s+is|it\'s|it’s|myself)\s+([A-Za-z][A-Za-z\s]{0,30})', cleaned)
     if m:
         candidate = m.group(1).strip()
@@ -112,7 +100,6 @@ def extract_name(text: str):
         if 1 <= len(candidate) <= 30:
             return candidate.title()
 
-    # Pattern 3: plain short name reply (1-3 words, not keywords)
     words = cleaned.split()
     keywords = [
         "latte", "matcha", "coffee", "frappe", "sandwich", "dessert", "v60",
@@ -166,7 +153,7 @@ async def chat(request: ChatRequest):
 
     if not user_message:
         return {
-            "reply": "It looks like Instagram sent an empty/contact card message. Please type your phone number with an underscore like this: ph: 0300_1234567 so I can read it."
+            "reply": "It looks like Instagram sent an empty message. Please type your phone number with an underscore like this: ph: 0300_1234567"
         }
 
     if user_id not in chat_histories:
@@ -178,19 +165,16 @@ async def chat(request: ChatRequest):
 
     state = recover_state_from_history(user_id)
 
-    # Extract phone (underscores stripped here)
     phone = extract_phone(user_message)
     if phone:
         state["phone"] = phone
         logging.info(f"Phone detected for {user_id}: {phone}")
 
-    # Extract name (also recovered from history)
     name = extract_name(user_message)
     if name:
         state["name"] = name
         logging.info(f"Name detected for {user_id}: {name}")
 
-    # Extract items
     items = extract_items(user_message)
     if items:
         state["items"] = items
@@ -198,9 +182,9 @@ async def chat(request: ChatRequest):
 
     logging.info(f"Current state for {user_id}: {state}")
 
-    # Deterministic confirmation when all 3 exist (no LLM loop)
+    # Deterministic confirmation when all 3 exist
     if state["items"] and state["name"] and state["phone"]:
-        clean_phone = state["phone"]  # already without underscores
+        clean_phone = state["phone"]
         ai_reply = (
             f"Thank you {state['name']}! Your pre-order for {state['items']} is confirmed. "
             f"We have your phone number ({clean_phone}). Your pre-order is confirmed."
@@ -216,16 +200,22 @@ async def chat(request: ChatRequest):
             f"AI Confirmation: {ai_reply}"
         )
         send_email_alert(email_body)
-
-        # Reset after order
         order_states[user_id] = {"items": None, "name": None, "phone": None}
         return {"reply": ai_reply}
 
-    # Otherwise, let the AI handle conversation
+    # Deterministic fallback for missing fields during order flow
+    # If phone and name are present but items is missing, ask for items directly
+    if state["phone"] and state["name"] and not state["items"]:
+        reply = "What items would you like to pre-order? (e.g., 2 matcha lattes, 1 cappuccino)"
+        chat_histories[user_id].append({"role": "assistant", "content": reply})
+        return {"reply": reply}
+
+    # Otherwise use the LLM with a strict state hint
     state_hint = (
-        f"\n[Order state -> items: {state['items']}, name: {state['name']}, "
-        f"phone: {state['phone']}]\n"
-        "If phone is missing, remind the customer to type it with an underscore like: ph: 0300_1234567.\n"
+        f"\n[ORDER STATE: items={state['items']}, name={state['name']}, phone={state['phone']}]\n"
+        "IMPORTANT: If phone is already provided (not None), NEVER ask for phone again. "
+        "If name is already provided, NEVER ask for name again. "
+        "Only ask for missing fields.\n"
     )
     recent_history = chat_histories[user_id][-10:]
     messages = [{"role": "system", "content": get_system_prompt() + state_hint}] + recent_history
@@ -234,7 +224,7 @@ async def chat(request: ChatRequest):
         chat_completion = client.chat.completions.create(
             messages=messages,
             model="openai/gpt-oss-20b",
-            temperature=0.3
+            temperature=0.2
         )
         ai_reply = chat_completion.choices[0].message.content
         chat_histories[user_id].append({"role": "assistant", "content": ai_reply})
