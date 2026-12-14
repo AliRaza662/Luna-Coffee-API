@@ -21,7 +21,6 @@ client = OpenAI(
     http_client=http_client
 )
 
-# In-memory database for chat histories
 chat_histories: Dict[str, List[dict]] = {}
 
 class ChatRequest(BaseModel):
@@ -39,12 +38,11 @@ faq_text = load_faq()
 
 def get_system_prompt():
     prompt = "You are the virtual AI assistant for Luna Coffee, a premium cafe in Karachi.\n"
-    prompt += "Your goal is to take a pre-order. You need exactly 3 things: Items, Name, and Phone Number.\n\n"
-    prompt += "**CRITICAL INSTRUCTIONS:**\n"
-    prompt += "1. READ THE CHAT HISTORY CAREFULLY BEFORE REPLYING.\n"
-    prompt += "2. If the user provided their name and phone number in a previous message, DO NOT ask for them again. Extract them and move to the next step.\n"
-    prompt += "3. If you have the items, name, and phone number, confirm the order and end your message with: 'Your pre-order is confirmed.'\n"
-    prompt += "4. If the user says cancel or stop, reply: 'No problem at all! Let me know if you need anything else. Have a great day!'\n\n"
+    prompt += "Your ONLY goal is to process pre-orders. You need 3 things: Items, Name, and Phone Number.\n"
+    prompt += "CRITICAL RULE 1: ALWAYS check the previous chat history. If the user has already provided the items, name, or phone number, DO NOT ask for them again.\n"
+    prompt += "CRITICAL RULE 2: If you have all 3 things (items, name, phone number), confirm the order and end your message with exactly: 'Your pre-order is confirmed.'\n"
+    prompt += "CRITICAL RULE 3: If the user asks a random question, answer it, then remind them what you still need for the order.\n"
+    prompt += "CRITICAL RULE 4: If they say cancel or stop, reply: 'No problem at all! Let me know if you need anything else. Have a great day!'\n\n"
     prompt += f"FAQ:\n{faq_text}"
     return prompt
 
@@ -65,6 +63,7 @@ def send_email_alert(order_details):
         with smtplib.SMTP_SSL('smtp.gmail.com', 465) as server:
             server.login(sender_email, sender_password)
             server.send_message(msg)
+        print("Email sent successfully!")
     except Exception as e:
         print(f"Email failed: {e}")
 
@@ -73,15 +72,17 @@ async def chat(request: ChatRequest):
     user_message = request.message
     user_id = request.user_id
 
-    # Debug log to see what ManyChat is sending
-    logging.info(f"Received from ManyChat - User: {user_id} | Message: {user_message}")
+    logging.info(f"Received from {user_id}: '{user_message}'")
+
+    # --- CRITICAL FIX: Handle empty messages from Instagram contact cards ---
+    if not user_message or not user_message.strip():
+        return {"reply": "It looks like Instagram turned your last message into a contact card, so I couldn't read the text. Please type your message normally. If you're trying to share your phone number, write it with a space or dash (e.g., 0312 3456789 or 0312-3456789) so Instagram doesn't block it."}
 
     if user_id not in chat_histories:
         chat_histories[user_id] = []
 
     chat_histories[user_id].append({"role": "user", "content": user_message})
 
-    # Keep the last 10 messages
     recent_history = chat_histories[user_id][-10:]
     messages = [{"role": "system", "content": get_system_prompt()}] + recent_history
 
@@ -89,7 +90,7 @@ async def chat(request: ChatRequest):
         chat_completion = client.chat.completions.create(
             messages=messages,
             model="openai/gpt-oss-20b",
-            temperature=0.3 # Lower temperature makes the AI less creative and more focused
+            temperature=0.3
         )
         
         ai_reply = chat_completion.choices[0].message.content
