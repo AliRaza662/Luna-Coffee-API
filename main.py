@@ -75,8 +75,10 @@ async def chat(request: ChatRequest):
     logging.info(f"Received from {user_id}: '{user_message}'")
 
     # --- CRITICAL FIX: Handle empty messages from Instagram contact cards ---
-    if not user_message or not user_message.strip():
-        return {"reply": "It looks like Instagram turned your last message into a contact card, so I couldn't read the text. Please type your message normally. If you're trying to share your phone number, write it with a space or dash (e.g., 0312 3456789 or 0312-3456789) so Instagram doesn't block it."}
+if not user_message.strip():
+    return {
+        "reply": "It looks like Instagram converted your phone number into a contact card, so I couldn't read it. Please type it with 'ph:' before the digits — for example: ph: 03001234567"
+    }
 
     if user_id not in chat_histories:
         chat_histories[user_id] = []
